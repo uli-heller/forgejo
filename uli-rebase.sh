@@ -20,33 +20,50 @@ test -z "${CURRENT_BRANCH}" && {
 git fetch upstream --quiet
 git fetch upstream --quiet --tags
 
-# prüfen, ob upstream/main divergiert ist
-git merge-base --is-ancestor upstream/main HEAD && {
-    echo >&2 "${BN}: upstream/main ist bereits in 'main' enthalten - ENDE!"
-    exit 0
-}
-
-TAG="$(git describe --tags --abbrev=0)"
-TAG_COMMIT_ID="$(git rev-parse "${TAG}^{commit}")"
-TAG_PATCH_ID="$(git show "${TAG}"|git patch-id --stable|cut -d " " -f 1)"
-
-git rebase upstream/main
-
-test -n "$(git status --porcelain)" && {
-    echo >&2 "${BN}: Probleme bei 'git rebase' - ABBRUCH!"
-    git rebase --abort
+git rev-parse "${OLD_TAG}" >/dev/null 2>&1 || {
+    echo >&2 "${BN}: Altes Tag '${OLD_TAG}' existiert nicht - ABBRUCH!"
     exit 1
 }
 
-git show upstream/main..HEAD|git patch-id --stable|while read -r patchid commitid; do
-    test "${patchid}" = "${TAG_PATCH_ID}" && {
-	git tag "${TAG}-rebased" "${commitid}"
+git rev-parse "${NEW_TAG}" >/dev/null 2>&1 || {
+    echo >&2 "${BN}: Neues Tag '${NEW_TAG}' existiert nicht - ABBRUCH!"
+    exit 1
+}
+
+git merge-base --is-ancestor "${OLD_TAG}" HEAD || {
+    echo >&2 "${BN}: Altes Tag '${OLD_TAG}' ist nicht in HEAD enthalten - ENDE!"
+    exit 0
+}
+
+git merge-base --is-ancestor "${NEW_TAG}" HEAD && {
+    echo >&2 "${BN}: Neues Tag '${NEW_TAG}' ist bereits enthalten in HEAD - ENDE!"
+    exit 0
+}
+
+LATEST_TAG="$(git describe --tags --abbrev=0)"
+LATEST_TAG_COMMIT_ID="$(git rev-parse "${TAG}^{commit}")"
+LATEST_TAG_PATCH_ID="$(git show "${TAG}"|git patch-id --stable|cut -d " " -f 1)"
+
+git rebase --onto "${NEW_TAG}" "${OLD_TAG}"
+
+test -n "$(git status --porcelain)" && {
+    echo >&2 "${BN}: Probleme bei 'git rebase' - ABBRUCH!"
+    (
+	set -x
+	git rebase --abort
+    )
+    exit 1
+}
+
+git show ${NEW_TAG}..HEAD|git patch-id --stable|while read -r patchid commitid; do
+    test "${patchid}" = "${LATEST_TAG_PATCH_ID}" && {
+	git tag "${LATEST_TAG}-rebased" "${commitid}"
 	break
     }
 done
 
-git rev-parse "${TAG}-rebased" >/dev/null 2>&1 || {
-    echo >&2 "${BN}: Tag '${TAG}-rebased' nicht gefunden!"
+git rev-parse "${LATEST_TAG}-rebased" >/dev/null 2>&1 || {
+    echo >&2 "${BN}: Tag '${LATEST_TAG}-rebased' nicht gefunden!"
     exit 1
 }
 exit 0
