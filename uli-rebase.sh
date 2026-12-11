@@ -46,21 +46,27 @@ LATEST_TAG="$(git describe --tags --abbrev=0)"
 LATEST_TAG_COMMIT_ID="$(git rev-parse "${LATEST_TAG}^{commit}")"
 LATEST_TAG_PATCH_ID="$(git show "${LATEST_TAG}"|git patch-id --stable|cut -d " " -f 1)"
 
+TMP_BRANCH="rebase-$(date +%Y%m%d%H%M%S)"
+
+git checkout -b "${TMP_BRANCH}"
 git rebase --onto "${NEW_TAG}" "${OLD_TAG}"
 
 test -n "$(git status --porcelain)" && {
     echo >&2 "${BN}: Probleme bei 'git rebase' - ABBRUCH!"
+    echo >&2 "   (git rebase --onto "${NEW_TAG}" "${OLD_TAG}")"
     (
-	set -x
-	git rebase --abort
+        set -x
+        git rebase --abort
     )
+    git checkout "${CURRENT_BRANCH}"
+    git branch -D "${TMP_BRANCH}"
     exit 1
 }
 
 git show ${NEW_TAG}..HEAD|git patch-id --stable|while read -r patchid commitid; do
     test "${patchid}" = "${LATEST_TAG_PATCH_ID}" && {
-	git tag "${LATEST_TAG}-rebased" "${commitid}"
-	break
+        git tag "${LATEST_TAG}-rebased" "${commitid}"
+        break
     }
 done
 
@@ -68,4 +74,7 @@ git rev-parse "${LATEST_TAG}-rebased" >/dev/null 2>&1 || {
     echo >&2 "${BN}: Tag '${LATEST_TAG}-rebased' nicht gefunden!"
     exit 1
 }
+
+git branch --unset-upstream 2>/dev/null
+echo "REBASE erfolgreich! ${CURRENT_BRANCH} -> ${TMP_BRANCH}"
 exit 0
