@@ -6,6 +6,8 @@ BN="$(basename "$0")"
 OLD_TAG="$1"
 NEW_TAG="$2"
 
+set -x
+
 # erstmal prüfen, ob der checkout ok ist
 test -n "$(git status --porcelain)" && {
     echo >&2 "${BN}: Kein sauberer 'git status' -> bitte 'git commit ...' ausführen - ABBRUCH!"
@@ -41,8 +43,8 @@ git merge-base --is-ancestor "${NEW_TAG}" HEAD && {
 }
 
 LATEST_TAG="$(git describe --tags --abbrev=0)"
-LATEST_TAG_COMMIT_ID="$(git rev-parse "${TAG}^{commit}")"
-LATEST_TAG_PATCH_ID="$(git show "${TAG}"|git patch-id --stable|cut -d " " -f 1)"
+LATEST_TAG_COMMIT_ID="$(git rev-parse "${LATEST_TAG}^{commit}")"
+LATEST_TAG_PATCH_ID="$(git show "${LATEST_TAG}"|git patch-id --stable|cut -d " " -f 1)"
 
 git rebase --onto "${NEW_TAG}" "${OLD_TAG}"
 
